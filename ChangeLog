@@ -1,10 +1,12 @@
 Linux utility for listing USB C Power Delivery information.
 
-Changelog for pre-release lsucpd-0.92 [20261118] [svn: r35]
+Changelog for pre-release lsucpd-0.92 [20261215] [svn: r36]
   - add --dev-paths option to search for USB devices connected
     to a Type C port or its partner. Output 1 indented line for
     each device found; used twice: check downstream hub as
     well. Now --dev-paths and --usb options have some action.
+  - add --manufacturer option to add corresponding USB device
+    field in square brackets, following the product name
   - change COPYING file to BSD 2 clause license
   - import sg_json.[hc] and sg_pr2serr.[hc] from sg3_utils
     svn revision 1127

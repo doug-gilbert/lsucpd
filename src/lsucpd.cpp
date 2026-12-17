@@ -14,7 +14,7 @@
 
 // Initially this utility will assume C++20 or later
 
-static const char * const version_str = "0.92 20261118 [svn: r35]";
+static const char * const version_str = "0.92 20261216 [svn: r36]";
 
 static const char * const my_name { "lsucpd: " };
 
@@ -216,6 +216,7 @@ struct Opts_t {
     bool do_data_dir;
     bool do_json;
     bool filter_for_pd;
+    bool show_manu;
     bool is_pdo_snk;
     bool verbose_given;
     bool version_given;
@@ -273,6 +274,7 @@ static const struct option long_options[] = {
     {"js-file", required_argument, 0, 'J'},
     {"js_file", required_argument, 0, 'J'},
     {"long", no_argument, 0, 'l'},
+    {"manufacturer", no_argument, 0, 'm'},
     {"pdo-snk", required_argument, 0, 'p'},
     {"pdo_snk", required_argument, 0, 'p'},
     {"pdo-sink", required_argument, 0, 'p'},
@@ -463,10 +465,11 @@ static inline Sstring filename_as_str(const fs::path & pt) noexcept
 
 static const char * const usage_message1 =
     "Usage: lsucpd [--caps] [--data] [--dev-paths] [--help] [--json[=JO]]\n"
-    "              [--js-file=JFN] [--long] [--pdo-snk=SI_PDO[,IND]]\n"
-    "              [--pdo-src=SO_PDO[,IND]] [--rdo=RDO,REF] "
-    "[--sysfsroot=SPATH]\n"
-    "              [--usb] [--verbose] [--version]  [FILTER ...]\n"
+    "              [--js-file=JFN] [--long] [--manufacturer]\n"
+    "              [--pdo-snk=SI_PDO[,IND]] [--pdo-src=SO_PDO[,IND]]\n"
+    "              [--rdo=RDO,REF] [--sysfsroot=SPATH] [--usb] "
+    "[--verbose]\n"
+    "              [--version]  [FILTER ...]\n"
     "  where:\n"
     "    --caps|-c         list pd sink and source capabilities. Once: one "
     "line\n"
@@ -488,6 +491,9 @@ static const char * const usage_message1 =
     "given\n"
     "                      twice display partner's alternate mode "
     "information\n"
+    "    --manufacturer|-m    print out USB device Manufacturer field in "
+    "square\n"
+    "                         brackets following Product field\n"
     "    --pdo-snk=SI_PDO[,IND]|-p SI_PDO[,IND]\n"
     "                      decode SI_PDO as sink PDO into component fields.\n"
     "                      if IND of 1 is given, fixed supplies have more\n"
@@ -678,6 +684,13 @@ pr4ser(int vb_ge, const std::string & e1msg, const std::string & e2msg,
 }
 
 #endif
+
+static Sstring &
+trim_trailing_spaces(Sstring& str)
+{
+    str.erase(str.find_last_not_of(" \t") + 1);
+    return str;
+}
 
 // If base_name.empty() is true, just use dir_or_fn_pt as name. If good and
 // last char in val_out is '\n' then erase it. Returns errno in ec.value()
@@ -1922,7 +1935,8 @@ do_rdo_opt(Sstring & o_str, struct Opts_t * op) noexcept
 template <std::size_t N>
 static std::error_code
 usb_dev_get_values(const Sstring & pt, const Sstring & match_str,
-                   const Sstring & pad, SafePrintfWrapper<N> & spw_a)
+                   const Sstring & pad, SafePrintfWrapper<N> & spw_a,
+                   bool show_manu)
 {
     Sstring idVendor, idProd, speed, tlanes, rlanes, prod;
     std::error_code ec { };
@@ -1956,7 +1970,15 @@ usb_dev_get_values(const Sstring & pt, const Sstring & match_str,
     ecc = get_value(pt, "product", prod);
     if (ecc && ! ec)
         ec = ecc;
-    spw_a.scnpr("  %.20s", prod.c_str());
+    spw_a.scnpr("  %.28s", trim_trailing_spaces(prod).c_str());
+    if (show_manu) {
+        Sstring manuf;
+
+        ecc = get_value(pt, "manufacturer", manuf);
+        if (ecc && ! ec)
+            ec = ecc;
+        spw_a.scnpr("  [%.28s]", trim_trailing_spaces(manuf).c_str());
+    }
     return ec;
 }
 
@@ -1965,7 +1987,7 @@ usb_dev_get_values(const Sstring & pt, const Sstring & match_str,
  * usb_dev_get_values() description for why a template function is needed. */
 template <std::size_t N>
 static void
-usb_dev_list(struct Tc_dir_elem * elemp, SafePrintfWrapper<N> & spw_a,
+list_usb_dev(struct Tc_dir_elem * elemp, SafePrintfWrapper<N> & spw_a,
              struct Opts_t * op) noexcept
 {
     std::error_code ecc { };
@@ -1973,7 +1995,8 @@ usb_dev_list(struct Tc_dir_elem * elemp, SafePrintfWrapper<N> & spw_a,
     for (size_t m = 0; m < elemp->tc_usb_dev_v.size(); ++m) {
         Sstring pt = elemp->tc_usb_dev_v[m];
 
-        ecc = usb_dev_get_values(pt, elemp->match_str_, "    ", spw_a);
+        ecc = usb_dev_get_values(pt, elemp->match_str_, "    ", spw_a,
+                                 op->show_manu);
         if (ecc)
             pr3ser(1, pt, "usb_dev_get_value() failed", ecc);
 
@@ -1990,7 +2013,8 @@ usb_dev_list(struct Tc_dir_elem * elemp, SafePrintfWrapper<N> & spw_a,
                 Sstring ppad { "          " };
 
                 for (const auto & l2pt : devs_2lev_v) {
-                    ecc = usb_dev_get_values(l2pt, "", ppad, spw_a);
+                    ecc = usb_dev_get_values(l2pt, "", ppad, spw_a,
+                                             op->show_manu);
                     if (ecc)
                         pr3ser(2, pt, "inner usb_dev_get_value() failed",
                                ecc);
@@ -2011,7 +2035,7 @@ primary_scan(bool ucsi_psup_possible, struct Opts_t * op) noexcept
     size_t sz { op->tc_de_v.size() };
     Tc_dir_elem * elemp { };
     const char * non_pd_s = nullptr;
-    SafePrintfWrapper<600> spw_a;
+    SafePrintfWrapper<900> spw_a;
 
     if (sz > 1) {
         std::ranges::sort(op->tc_de_v);
@@ -2082,7 +2106,7 @@ pr2serr("%s: pt: %s\n", __func__, filename_as_str(pt).c_str());
                     if (non_pd_s)
                         spw_a.scnpr("%s ", non_pd_s);
                     if (elemp->tc_usb_dev_v.size() > 0) {
-                        usb_dev_list(elemp, spw_a, op);
+                        list_usb_dev(elemp, spw_a, op);
                     }
                     op->summ_out_m.emplace(
                         std::make_pair(prev_elemp->port_num_, spw_a.cz()));
@@ -2167,7 +2191,7 @@ do_filter(struct Opts_t * op, sgj_opaque_p jop) noexcept
                     continue;
                 }
                 a_match = true;
-                sgj_hr_pri(jsp, "{}\n", op->summ_out_m[port_num]);
+                sgj_hr_pri2(jsp, "{}\n", op->summ_out_m[port_num]);
                 if (op->do_long > 0) {
                     jo3p = sgj_new_unattached_object_r(jsp);
                     Sstring s { "port" + std::to_string(port_num) };
@@ -2271,8 +2295,8 @@ cl_parse(struct Opts_t * op, int argc, char * argv[])
     while (1) {
         int option_index = 0;
 
-        int c = getopt_long(argc, argv, "^cdDhj::J:lp:P:r:uvVy:", long_options,
-                            &option_index);
+        int c = getopt_long(argc, argv, "^cdDhj::J:lmp:P:r:uvVy:",
+                            long_options, &option_index);
         if (c == -1)
             break;
 
@@ -2321,6 +2345,9 @@ cl_parse(struct Opts_t * op, int argc, char * argv[])
             break;
         case 'l':
             ++op->do_long;
+            break;
+       case 'm':
+            op->show_manu = true;
             break;
         case 'p':
             op->pdo_opt_p = optarg;
@@ -2515,7 +2542,7 @@ main(int argc, char * argv[])
         for (auto&& [n, v] : op->summ_out_m) {
             if (lsucpd_verbose > 4)
                 sgj_hr_pri(jsp, "port={}: ", n);
-            sgj_hr_pri(jsp, "{}\n", v);
+            sgj_hr_pri2(jsp, "{}\n", v);
         }
         if (op->do_long > 0) {
             sgj_hr_pri(jsp, "\n");

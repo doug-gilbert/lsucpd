@@ -72,7 +72,7 @@ struct Arr_of_ch {
 /* holds a char array with N elements. It is then a wrapper around the C
  * call:        b_ind += sg_scn3pr(arr_.d(), N, b_ind, fmt, args...);
  * which is designed to be called multiple times and if called often enough,
- * will not add anymore chars and full() will return true. Should never
+ * will not add any more chars and full() will return true. Should never
  * write outside that char array which will always be nul terminated. */
 template <size_t N>    /* assume N > 0 */
 struct SafePrintfWrapper {
@@ -176,7 +176,8 @@ template<typename... Args>
 }
 
 void
-sgj_hr_pri_helper(const std::string_view s, sgj_state * jsp);
+sgj_hr_pri_helper(const std::string_view s, sgj_state * jsp,
+                  bool suppress_lfs);
 
 /* sgj_hr_pri() is similar to sgj_pr_hr() [See sg_json.h]. The difference
  * is that this template function uses std::format() style formatting from
@@ -191,7 +192,22 @@ constexpr void sgj_hr_pri(sgj_state * jsp, const std::string_view str_fmt,
     if ((NULL == jsp) || (! jsp->pr_as_json))
         fputs(s.c_str(), stdout);
     else if (jsp->pr_out_hr) {
-        sgj_hr_pri_helper(s, jsp);
+        sgj_hr_pri_helper(s, jsp, true);
+    }
+}
+
+/* This variant does nor suppress line feeds (LFs) in the JSON output */
+template<typename... Args>
+constexpr void sgj_hr_pri2(sgj_state * jsp, const std::string_view str_fmt,
+                          Args&&... args)
+{
+    std::string s { BWP_FMTNS::vformat(str_fmt,
+                                   BWP_FMTNS::make_format_args(args...)) };
+
+    if ((NULL == jsp) || (! jsp->pr_as_json))
+        fputs(s.c_str(), stdout);
+    else if (jsp->pr_out_hr) {
+        sgj_hr_pri_helper(s, jsp, false);
     }
 }
 

@@ -1,8 +1,8 @@
-lsucpd (0.91-9.20261118) unstable; urgency=low
+lsucpd (0.91-9.20261216) unstable; urgency=low
 
   * new upstream version, change build from cdbs back to debhelper
 
- -- Douglas Gilbert <dgilbert@interlog.com>  Wed, 18 Nov 2026 23:00:00 -0500
+ -- Douglas Gilbert <dgilbert@interlog.com>  Wed, 16 Dec 2026 23:00:00 -0500
 
 lsucpd (0.91-0.1) unstable; urgency=low
 
